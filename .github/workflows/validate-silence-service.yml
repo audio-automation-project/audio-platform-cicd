@@ -19,7 +19,5 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Validate service placeholder
-        run: |
-          echo "Silence service validation policy placeholder"
-          echo "Add test/lint/security scan commands in consuming repo"
+      - name: Syntax check (no heavy pip install)
+        run: python -m compileall -q -f .

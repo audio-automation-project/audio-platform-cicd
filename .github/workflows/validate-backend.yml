@@ -20,7 +20,10 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Validate backend placeholder
-        run: |
-          echo "Backend validation policy placeholder"
-          echo "Add compile/test/security scan commands in consuming repo"
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+
+      - name: Compile (skip tests; stops before package npm script)
+        run: mvn -B -DskipTests compile
