@@ -1,29 +1,193 @@
 name: Validate Backend
 
+
+
 on:
+
   workflow_call:
 
+    inputs:
+
+      working-directory:
+
+        description: Directory containing the reactor or backend pom.xml (use `.` for monorepo root)
+
+        type: string
+
+        required: false
+
+        default: "."
+
+
+
 permissions:
+
   contents: read
 
+
+
 jobs:
-  validate:
+
+  detect-layout:
+
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+
+    outputs:
+
+      monorepo: ${{ steps.check.outputs.monorepo }}
+
     steps:
+
       - name: Checkout
+
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
+
+
+      - id: check
+
+        working-directory: ${{ inputs.working-directory }}
+
+        run: |
+
+          if [ -f audio-library-shared/pom.xml ]; then
+
+            echo "monorepo=true" >> "$GITHUB_OUTPUT"
+
+          else
+
+            echo "monorepo=false" >> "$GITHUB_OUTPUT"
+
+          fi
+
+
+
+  # Single-module or legacy repo: one Maven test run at working-directory.
+
+  validate-legacy:
+
+    needs: detect-layout
+
+    if: needs.detect-layout.outputs.monorepo != 'true'
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 20
+
+    defaults:
+
+      run:
+
+        working-directory: ${{ inputs.working-directory }}
+
+    steps:
+
+      - name: Checkout
+
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+
+
       - name: Set up Java
+
         uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+
         with:
+
           distribution: temurin
+
           java-version: "17"
 
+          cache: maven
+
+
+
       - name: Set up Node
+
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+
         with:
+
           node-version: "20"
 
-      - name: Compile (skip tests; stops before package npm script)
-        run: mvn -B -DskipTests compile
+
+
+      - name: Test
+
+        run: mvn -B test
+
+
+
+  # Monorepo: parallel per-module runs from root pom (shared may be built multiple times; fail-fast keeps signal clear).
+
+  validate-cluster-matrix:
+
+    needs: detect-layout
+
+    if: needs.detect-layout.outputs.monorepo == 'true'
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 25
+
+    strategy:
+
+      fail-fast: true
+
+      matrix:
+
+        module:
+
+          - audio-library-shared
+
+          - audio-library-acquisition-service
+
+          - audio-library-production-service
+
+          - audio-library-distribution-service
+
+          - audio-library-automation-bot
+
+    defaults:
+
+      run:
+
+        working-directory: ${{ inputs.working-directory }}
+
+    steps:
+
+      - name: Checkout
+
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+
+
+      - name: Set up Java
+
+        uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+
+        with:
+
+          distribution: temurin
+
+          java-version: "17"
+
+          cache: maven
+
+
+
+      - name: Set up Node
+
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+
+        with:
+
+          node-version: "20"
+
+
+
+      - name: Test module
+
+        run: mvn -B -pl ${{ matrix.module }} -am test
+
+
